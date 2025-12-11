@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+<body>
+    <h1>Trade Test</h1>
+    <table id="trade-table" border="1">
+        <thead>
+            <tr><th>Time</th><th>Action</th><th>Price</th><th>Prediction</th><th>Balance</th></tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+    <script>
+        async function loadTrades() {
+            try {
+                console.log("Fetching...");
+                const res = await fetch('/api/trades');
+                const data = await res.json();
+                console.log("Data:", data);
+                
+                const tbody = document.querySelector('#trade-table tbody');
+                data.trades.forEach(t => {
+                   const tr = document.createElement('tr');
+                   tr.innerHTML = `<td>${t.Timestamp}</td><td>${t.Action}</td><td>${t.Price}</td><td>${t.Prediction}</td><td>${t.Balance}</td>`;
+                   tbody.appendChild(tr);
+                });
+            } catch(e) {
+                alert(e);
+            }
+        }
+        loadTrades();
+    </script>
+</body>
+</html>

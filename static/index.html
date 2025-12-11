@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Crypto Prophet | Pro Dashboard</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="lightweight-charts.js"></script>
+  </head>
+  <body>
+    <div class="glass-container">
+      <!-- Header -->
+      <header>
+        <h1>BTC-USD <span class="badge">LIVE</span></h1>
+        <p>AI Committee of 5 • Neural Forecast</p>
+      </header>
+
+      <!-- Signal Card -->
+      <div class="signal-card" id="signal-card">
+        <h2 id="signal-text">ANALYZING...</h2>
+        <div class="stats">
+          <div>
+            <span class="label">Current Price</span>
+            <span class="value" id="current-price">$0.00</span>
+          </div>
+          <div>
+            <span class="label">Next 24h</span>
+            <span class="value" id="predicted-price">$0.00</span>
+          </div>
+          <div>
+            <span class="label">RSI</span>
+            <span class="value" id="rsi-value">0.00</span>
+          </div>
+          <div style="grid-column: span 3; margin-top: 15px;">
+            <span class="label">AI Risk Assessment</span>
+            <div class="risk-bar-bg">
+                <div id="risk-fill" class="risk-fill"></div>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size: 0.8em; margin-top:5px; color:#64748b;">
+                <span>Safe</span>
+                <span id="risk-text" style="color:#f59e0b; font-weight:bold;">MODERATE (50%)</span>
+                <span>Danger</span>
+            </div>
+          </div>
+          
+          <!-- CONTROL PANEL -->
+          <div style="grid-column: span 3; margin-top: 20px; border-top: 1px solid #334155; padding-top: 15px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="label">Bot Aggressiveness (Risk Tolerance)</span>
+                <span id="slider-val" style="color:#ffffff; font-weight:bold;">50</span>
+            </div>
+            <input type="range" id="risk-slider" min="0" max="100" value="50" style="width:100%; margin-top:10px;">
+            <div style="display:flex; justify-content:space-between; font-size: 0.7em; margin-top:5px; color:#64748b;">
+                <span>Safe (1.5% Gap)</span>
+                <span>Normal (0.5% Gap)</span>
+                <span>Degen (0.1% Gap)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart -->
+      <div id="chart-container"></div>
+
+      <!-- Forecast Table -->
+      <div class="forecast-section">
+        <h3>7-Day AI Forecast</h3>
+        <table id="forecast-table">
+          <thead>
+            <tr>
+              <th>Day</th>
+              <th>Predicted Price</th>
+              <th>Trend</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- JS Injects Here -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Trade Log -->
+      <div class="forecast-section" style="margin-top: 20px;">
+        <h3>🤖 Recent Bot Activity (Demo Trading)</h3>
+        <table id="trade-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Action</th>
+              <th>Price</th>
+              <th>Value ($100)</th>
+              <th>AI Prediction</th>
+              <th>Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="5" style="text-align:center;">Waiting for new trades...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <script src="app.js?v=99"></script>
+  </body>
+</html>
