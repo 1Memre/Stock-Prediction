@@ -22,9 +22,9 @@ try:
         'fapiPrivate': 'https://testnet.binancefuture.com/fapi/v1',
     })
     bal = ex_future.fetch_balance()
-    print("✅ SUCCESS on FUTURES!")
+    print(" [SUCCESS] SUCCESS on FUTURES!")
 except Exception as e:
-    print(f"❌ FAILED on FUTURES: {e}")
+    print(f" [ERROR] FAILED on FUTURES: {e}")
 
 # 2. Test Spot
 print("\n--- Testing SPOT Testnet ---")
@@ -35,9 +35,9 @@ try:
     })
     ex_spot.set_sandbox_mode(True) # Native support for Spot
     bal = ex_spot.fetch_balance()
-    print("✅ SUCCESS on SPOT Testnet!")
+    print(" [SUCCESS] SUCCESS on SPOT Testnet!")
 except Exception as e:
-    print(f"❌ FAILED on SPOT Testnet: {e}")
+    print(f" [ERROR] FAILED on SPOT Testnet: {e}")
 
 # 3. Test REAL MAINNET (Safety Check)
 print("\n--- Testing REAL MAINNET (Read-Only) ---")
@@ -47,6 +47,6 @@ try:
         # No URL override = Default Mainnet
     })
     bal = ex_real.fetch_balance()
-    print("✅ SUCCESS on REAL MAINNET! (Beware: These are Real Money Keys)")
+    print(" [SUCCESS] SUCCESS on REAL MAINNET! (Beware: These are Real Money Keys)")
 except Exception as e:
-    print(f"❌ FAILED on REAL MAINNET: {e}")
+    print(f" [ERROR] FAILED on REAL MAINNET: {e}")

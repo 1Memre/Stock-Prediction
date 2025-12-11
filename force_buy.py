@@ -36,7 +36,7 @@ try:
     print(f"Buying {amount_btc:.6f} BTC...")
     order = exchange.create_market_buy_order(SYMBOL, amount_btc)
     
-    print("✅ SUCCESS!")
+    print(" [SUCCESS] SUCCESS!")
     print(f"Order ID: {order['id']}")
     
     # 4. Log to CSV (for Dashboard)
@@ -51,4 +51,4 @@ try:
     print("Logged to Dashboard.")
 
 except Exception as e:
-    print(f"❌ ERROR: {e}")
+    print(f" [ERROR] ERROR: {e}")

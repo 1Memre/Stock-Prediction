@@ -155,7 +155,7 @@ try {
                 const row = document.createElement('tr');
                 const prevPrice = index === 0 ? forecastData.current_price : forecastData.forecast[index - 1];
                 const isUp = price > prevPrice;
-                const trendIcon = isUp ? '↗' : '↘';
+                const trendIcon = isUp ? '(UP)' : '(DOWN)';
                 const trendColor = isUp ? '#10b981' : '#ef4444';
                 
                 row.innerHTML = `

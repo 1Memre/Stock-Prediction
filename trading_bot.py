@@ -38,7 +38,7 @@ exchange = ccxt.binance({
 })
 
 if PAPER_TRADING:
-    print("⚠️ PAPER TRADING MODE ACTIVE (Binance Spot Testnet) ⚠️")
+    print(" [WARNING] PAPER TRADING MODE ACTIVE (Binance Spot Testnet) [WARNING] ")
     exchange.set_sandbox_mode(True) # Native support works for Spot
 
 # ---------------- LOAD AI MODELS ----------------
@@ -204,7 +204,7 @@ while True:
                 
                 # Execute
                 order = exchange.create_market_buy_order(SYMBOL, amount_btc)
-                print(f"✅ ORDER SENT: Bought {amount_btc:.4f} BTC. ID: {order['id']}")
+                print(f" [SUCCESS] ORDER SENT: Bought {amount_btc:.4f} BTC. ID: {order['id']}")
                 log_trade("BUY", current_price, predicted_price, usdt_free)
         
         # SELL LOGIC
@@ -216,7 +216,7 @@ while True:
                 
                 # Execute
                 order = exchange.create_market_sell_order(SYMBOL, btc_free)
-                print(f"❌ ORDER SENT: Sold {btc_free:.4f} BTC. ID: {order['id']}")
+                print(f" [ERROR] ORDER SENT: Sold {btc_free:.4f} BTC. ID: {order['id']}")
                 log_trade("SELL", current_price, predicted_price, usdt_free)
         
         else:
