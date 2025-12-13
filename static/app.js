@@ -220,6 +220,43 @@ try {
             log("Settings Saved: " + val);
         } catch(e) { alert("Save Failed: " + e); }
     });
+    
+    // --- NEWS SENTIMENT LOGIC ---
+    async function loadSentiment() {
+        try {
+            const res = await fetch('/api/sentiment');
+            const data = await res.json();
+            
+            const badge = document.getElementById('sentiment-status');
+            const list = document.getElementById('news-list');
+            
+            if (data.status === "Bullish") {
+                badge.innerText = "BULLISH 🚀";
+                badge.style.background = "#10b981";
+            } else if (data.status === "Bearish") {
+                badge.innerText = "BEARISH 🩸";
+                badge.style.background = "#ef4444";
+            } else {
+                badge.innerText = "NEUTRAL 😴";
+                badge.style.background = "#64748b";
+            }
+            
+            list.innerHTML = "";
+            (data.articles || []).forEach(art => {
+                const color = art.tag === "Bullish" ? "#10b981" : (art.tag === "Bearish" ? "#ef4444" : "#94a3b8");
+                list.innerHTML += `
+                    <div style="border-bottom: 1px solid #334155; padding: 8px 0;">
+                        <span style="color:${color}; font-weight:bold; font-size:0.9em;">[${art.tag}]</span>
+                        <a href="${art.link}" target="_blank" style="color:#e2e8f0; text-decoration:none;">${art.title}</a>
+                    </div>
+                `;
+            });
+            
+        } catch(e) { console.error("News Error", e); }
+    }
+    loadSentiment();
+    // Refresh news every 30 mins
+    setInterval(loadSentiment, 1800000);
 
 } catch (e) {
     alert("Init Error: " + e.message);

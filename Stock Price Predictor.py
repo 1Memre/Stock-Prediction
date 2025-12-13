@@ -15,16 +15,46 @@ print("STEP 1: FETCHING DATA")
 print("------------------------------------------------")
 ticker = 'BTC-USD'
 print(f"Fetching 5 years of historical data for: {ticker}...")
-msft_data = yf.Ticker(ticker)
-df = msft_data.history(period='5y')
-print(f"Data fetched successfully. Rows: {len(df)}")
-print(df.tail())
+btc_data = yf.Ticker(ticker)
+df = btc_data.history(period='5y')
+print(f"BTC Data fetched. Rows: {len(df)}")
+
+# Fetch S&P 500 data
+print(f"Fetching S&P 500 data (^GSPC)...")
+sp500 = yf.Ticker("^GSPC")
+sp500_df = sp500.history(period='5y')
+sp500_df = sp500_df[['Close']].rename(columns={'Close': 'SP500'})
+
+# Remove timezones to ensure join works
+df.index = df.index.tz_localize(None)
+sp500_df.index = sp500_df.index.tz_localize(None)
+
+# Merge (Inner join to match dates)
+# Note: Crypto trades 24/7, SP500 only weekdays. Forward fill SP500 to weekend dates?
+# For simplicity, we'll join using 'outer' first to keep all crypto dates, then ffill sp500, then dropna if needed (but we want to keep weekends for crypto)
+# Actually, if we do inner join we lose weekends. We DON'T want to lose weekends for crypto bot.
+# Strategy: Left Join on Crypto Data.
+df = df.join(sp500_df, rsuffix='_SP')
+df['SP500'] = df['SP500'].ffill() # Forward fill Friday's price to Sat/Sun
+df = df.dropna()
+print(f"Data merged. Rows: {len(df)}")
 
 # 2. Feature Engineering (Technical Indicators)
 print("\n------------------------------------------------")
 print("STEP 2: FEATURE ENGINEERING")
 print("------------------------------------------------")
-print("Calculating RSI, MACD, Moving Averages, Bollinger Bands, and ATR...")
+print("Calculating RSI, MACD, OBV, VWAP, Bollinger Bands, and ATR...")
+
+# OBV (On-Balance Volume)
+df['OBV'] = (np.sign(df['Close'].diff()) * df['Volume']).fillna(0).cumsum()
+
+# VWAP (Volume Weighted Average Price)
+# VWAP is usually intraday, but for daily it's cumulative from start or rolling?
+# We'll use a Rolling VWAP (30 day) to be useful for shorter term context vs long term trend
+v = df['Volume'].values
+p = df['Close'].values
+df['VWAP'] = df.apply(lambda x: (x['Close'] * x['Volume']), axis=1).rolling(window=14).sum() / df['Volume'].rolling(window=14).sum()
+
 # Calculate RSI
 def calculate_rsi(data, window=14):
     delta = data.diff()
@@ -34,6 +64,7 @@ def calculate_rsi(data, window=14):
     return 100 - (100 / (1 + rs))
 
 df['RSI'] = calculate_rsi(df['Close'])
+df['SP500_RSI'] = calculate_rsi(df['SP500']) # Correlation Indicator
 
 # Calculate MACD
 exp1 = df['Close'].ewm(span=12, adjust=False).mean()
@@ -63,7 +94,7 @@ df = df.dropna()
 print(f"Features created. Data shape after cleanup: {df.shape}")
 
 # Select Features
-features = ['Close', 'Volume', 'RSI', 'MACD', 'Signal_Line', 'SMA_50', 'Upper_Band', 'Lower_Band', 'ATR']
+features = ['Close', 'Volume', 'RSI', 'MACD', 'Signal_Line', 'SMA_50', 'Upper_Band', 'Lower_Band', 'ATR', 'SP500', 'SP500_RSI', 'OBV', 'VWAP']
 data = df[features]
 dataset = data.values
 

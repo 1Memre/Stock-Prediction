@@ -3,9 +3,14 @@ import time
 import pandas as pd
 import numpy as np
 import os
+import yfinance as yf # Added for Level 1 Intelligence
+import time
+import pandas as pd
+import numpy as np
+import os
 from datetime import datetime
+import joblib # For loading consistent scaler
 from tensorflow.keras.models import load_model
-from sklearn.preprocessing import MinMaxScaler
 import warnings
 from dotenv import load_dotenv
 
@@ -18,7 +23,7 @@ os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
 
 # ---------------- CONFIGURATION ----------------
 SYMBOL = 'BTC/USDT'
-TIMEFRAME = '1h'  # Hourly checks
+TIMEFRAME = '1d'  # SWITCHED TO DAILY for "Level 1" Smart Models
 LIMIT = 100       # Data points to fetch
 RISK_PCT = 0.95   # Use 95% of balance per trade
 STOP_LOSS_PCT = 0.05 # 5% Stop Loss
@@ -42,13 +47,32 @@ if PAPER_TRADING:
     exchange.set_sandbox_mode(True) # Native support works for Spot
 
 # ---------------- LOAD AI MODELS ----------------
-print("Loading Committee of 5...")
+# ---------------- LOAD AI MODELS ----------------
+print("Loading Level 2 Transformer Brain...")
 models = []
 try:
+    # 1. Load Scaler
+    if os.path.exists("scaler.gz"):
+        scaler = joblib.load("scaler.gz")
+        print(" [SUCCESS] Pre-trained Scaler Loaded.")
+    else:
+        print(" [ERROR] scaler.gz not found! Falling back to local scaling (Risky).")
+        from sklearn.preprocessing import MinMaxScaler
+        scaler = MinMaxScaler(feature_range=(0, 1))
+        
+    # 2. Load Models
     for i in range(5):
-        m_path = f'model_{i+1}.h5'
-        if os.path.exists(m_path):
-            models.append(load_model(m_path, compile=False))
+        # Check for Transformer (.keras) first
+        m_path_keras = f'transformer_model_{i+1}.keras'
+        m_path_h5 = f'model_{i+1}.h5'
+        
+        if os.path.exists(m_path_keras):
+            models.append(load_model(m_path_keras, compile=False))
+            print(f"Loaded Transformer {m_path_keras}")
+        elif os.path.exists(m_path_h5):
+            models.append(load_model(m_path_h5, compile=False))
+            print(f"Loaded Legacy LSTM {m_path_h5}")
+            
 except Exception as e:
     print(f"Error loading models: {e}")
 
@@ -60,9 +84,37 @@ print(f"Brain Loaded: {len(models)} Models Active.")
 # ---------------- HELPER FUNCTIONS ----------------
 def fetch_data():
     try:
+        # 1. Fetch Crypto Data (Binance)
         bars = exchange.fetch_ohlcv(SYMBOL, timeframe=TIMEFRAME, limit=120)
         df = pd.DataFrame(bars, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
         df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
+        
+        # 2. Fetch S&P 500 Data (yfinance)
+        # We need to match dates. Crypto has weekends, SP500 doesn't.
+        # We fetch extra SP500 data to ensure coverage
+        sp500 = yf.Ticker("^GSPC")
+        sp500_df = sp500.history(period='1y') # Daily resolution
+        sp500_df = sp500_df[['Close']].rename(columns={'Close': 'SP500'})
+        
+        # 3. Merge
+        # Create common date column for joining
+        df['date_key'] = df['timestamp'].dt.date
+        sp500_df['date_key'] = sp500_df.index.date
+        
+        # Left join on Crypto to keep all crypto candles (including weekends)
+        df = df.merge(sp500_df, on='date_key', how='left')
+        
+        # Forward Fill S&P 500 (carry Friday price to Sat/Sun)
+        df['SP500'] = df['SP500'].ffill()
+        
+        # Drop temp key
+        df = df.drop(columns=['date_key'])
+        
+        # Fallback if S&P fetch failed entirely (e.g. no internet for yf)
+        if df['SP500'].isnull().all():
+            print(" [WARNING] S&P 500 data missing. Faking it with 5000.")
+            df['SP500'] = 5000.0
+            
         return df
     except Exception as e:
         print(f"Data Fetch Error: {e}")
@@ -76,6 +128,19 @@ def add_indicators(df):
     rs = gain / loss
     df['RSI'] = 100 - (100 / (1 + rs))
     
+    # SP500 RSI (Correlation)
+    delta_sp = df['SP500'].diff()
+    gain_sp = (delta_sp.where(delta_sp > 0, 0)).rolling(window=14).mean()
+    loss_sp = (-delta_sp.where(delta_sp < 0, 0)).rolling(window=14).mean()
+    rs_sp = gain_sp / loss_sp
+    df['SP500_RSI'] = 100 - (100 / (1 + rs_sp))
+    
+    # OBV (On-Balance Volume)
+    df['OBV'] = (np.sign(df['close'].diff()) * df['volume']).fillna(0).cumsum()
+
+    # VWAP (Rolling 14 Days)
+    df['VWAP'] = df.apply(lambda x: (x['close'] * x['volume']), axis=1).rolling(window=14).sum() / df['volume'].rolling(window=14).sum()
+
     # MACD
     exp1 = df['close'].ewm(span=12, adjust=False).mean()
     exp2 = df['close'].ewm(span=26, adjust=False).mean()
@@ -96,18 +161,25 @@ def add_indicators(df):
     true_range = np.max(ranges, axis=1)
     df['ATR'] = true_range.rolling(14).mean()
     
-    # Volume SMA (using close SMA as proxy features list expects SMA_50)
+    # Volume SMA
     df['SMA_50'] = df['close'].rolling(window=50).mean()
     
     return df.dropna()
 
 def get_ai_prediction(df):
-    features = ['close', 'volume', 'RSI', 'MACD', 'Signal_Line', 'SMA_50', 'Upper_Band', 'Lower_Band', 'ATR']
+    features = ['close', 'volume', 'RSI', 'MACD', 'Signal_Line', 'SMA_50', 'Upper_Band', 'Lower_Band', 'ATR', 'SP500', 'SP500_RSI', 'OBV', 'VWAP']
     
     # Scaling
+    # Scaling using Pre-trained Scaler
     data = df[features].values
-    scaler = MinMaxScaler(feature_range=(0, 1))
-    scaled_data = scaler.fit_transform(data)
+    
+    # Handle Fallback if scaler is not fitted (e.g. if we fell back to fresh instance)
+    try:
+        scaled_data = scaler.transform(data)
+    except:
+        # If scaler was fresh (MinMaxScaler()), we fit_transform, but this is bad practice as discussed.
+        # But for safety:
+        scaled_data = scaler.fit_transform(data)
     
     # Last Sequence
     look_back = 30
@@ -175,6 +247,29 @@ while True:
             
         current_price = df['close'].iloc[-1]
         
+        # 1.5 CHECK NEWS SENTIMENT (The "News Eyes")
+        # We only check this occasionally or every loop? Every loop is fine, it's just text.
+        try:
+            from sentiment_analyzer import NewsEyes
+            # Re-instantiate to avoid stale state if class changes, or just keep it simple
+            # Ideally instantiate outside loop, but import might need to be inside if file changed
+            # For performance, let's keep it clean.
+            if 'news_brain' not in locals():
+                news_brain = NewsEyes()
+            
+            sentiment_score, _ = news_brain.analyze_sentiment()
+            print(f"News Sentiment: {sentiment_score:.2f}")
+            
+            SENTIMENT_BLOCK = False
+            if sentiment_score < -0.5:
+                print(" [WARNING] BAD NEWS DETECTED! (Score < -0.5). BUYING DISABLED. [WARNING] ")
+                SENTIMENT_BLOCK = True
+                
+        except Exception as e:
+            print(f" [ERROR] News Check Failed: {e}")
+            SENTIMENT_BLOCK = False
+            sentiment_score = 0
+            
         # 2. Ask AI
         df = add_indicators(df)
         predicted_price = get_ai_prediction(df)
@@ -196,7 +291,9 @@ while True:
         
         # BUY LOGIC
         if predicted_price > buy_threshold:
-            if usdt_free > 100: # Min balance check
+            if SENTIMENT_BLOCK:
+                print(" [WARNING] BUY Signal ignored due to BAD NEWS sentiment. [WARNING] ")
+            elif usdt_free > 100: # Min balance check
                 print(f"Signal: BUY (Pred: {predicted_price:.2f} > Threshold: {buy_threshold:.2f})")
                 # Calculate quantity (95% of balance)
                 amount_usdt = usdt_free * RISK_PCT

@@ -5,7 +5,7 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 from tensorflow.keras.models import load_model
-from sklearn.preprocessing import MinMaxScaler
+import joblib
 import os
 
 app = FastAPI()
@@ -27,6 +27,20 @@ def add_indicators(df):
     loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
     rs = gain / loss
     df['RSI'] = 100 - (100 / (1 + rs))
+
+    # SP500 RSI (Correlation)
+    delta_sp = df['SP500'].diff()
+    gain_sp = (delta_sp.where(delta_sp > 0, 0)).rolling(window=14).mean()
+    loss_sp = (-delta_sp.where(delta_sp < 0, 0)).rolling(window=14).mean()
+    rs_sp = gain_sp / loss_sp
+    df['SP500_RSI'] = 100 - (100 / (1 + rs_sp))
+    
+    # OBV (On-Balance Volume)
+    df['OBV'] = (np.sign(df['Close'].diff()) * df['Volume']).fillna(0).cumsum()
+
+    # VWAP (Rolling 14 Days) - Vectorized for speed
+    # df.apply lambda is slow. Using vector op.
+    df['VWAP'] = (df['Close'] * df['Volume']).rolling(window=14).sum() / df['Volume'].rolling(window=14).sum()
 
     # MACD
     exp1 = df['Close'].ewm(span=12, adjust=False).mean()
@@ -58,6 +72,19 @@ def get_history():
     # Fetch 1 year of data for the chart
     ticker = 'BTC-USD'
     df = yf.Ticker(ticker).history(period='1y')
+    
+    # Fetch SP500 purely for indicator calc (needed for add_indicators)
+    sp500 = yf.Ticker("^GSPC").history(period='1y')
+    sp500 = sp500[['Close']].rename(columns={'Close': 'SP500'})
+    
+    # Merge
+    # Ensure timezone match (yfinance daily is usually tz-naive but check)
+    df.index = df.index.tz_localize(None)
+    sp500.index = sp500.index.tz_localize(None)
+    df = df.join(sp500, rsuffix='_SP')
+    df['SP500'] = df['SP500'].ffill()
+    df['SP500'] = df['SP500'].fillna(method='bfill') # Fill Start if needed
+    
     df = add_indicators(df)
     
    
@@ -76,11 +103,27 @@ def get_history():
 print("Loading AI Models... Please wait...")
 models = []
 try:
+    # 1. Load Scaler
+    if os.path.exists("scaler.gz"):
+        scaler = joblib.load("scaler.gz")
+        print(" [SUCCESS] Pre-trained Scaler Loaded.")
+    else:
+        print(" [ERROR] scaler.gz not found! Falling back to local scaling.")
+        from sklearn.preprocessing import MinMaxScaler
+        scaler = MinMaxScaler(feature_range=(0, 1))
+
+    # 2. Load Models
     for i in range(5):
-        m_path = f'model_{i+1}.h5'
-        if os.path.exists(m_path):
-            models.append(load_model(m_path, compile=False))
-            print(f"Loaded {m_path}")
+        m_path_keras = f'transformer_model_{i+1}.keras'
+        m_path_h5 = f'model_{i+1}.h5'
+        
+        if os.path.exists(m_path_keras):
+            models.append(load_model(m_path_keras, compile=False))
+            print(f"Loaded Transformer {m_path_keras}")
+        elif os.path.exists(m_path_h5):
+            models.append(load_model(m_path_h5, compile=False))
+            print(f"Loaded Legacy LSTM {m_path_h5}")
+            
 except Exception as e:
     print(f"Error loading models: {e}")
 
@@ -92,14 +135,31 @@ def get_forecast():
         raise HTTPException(status_code=500, detail="Models not loaded.")
 
     # Prepare Data
+    # Prepare Data
     ticker = 'BTC-USD'
-    df = yf.Ticker(ticker).history(period='6mo')
+    df = yf.Ticker(ticker).history(period='1y') # Need 1y for indicators to warm up
+    
+    # Fetch SP500
+    sp500 = yf.Ticker("^GSPC").history(period='1y')
+    sp500 = sp500[['Close']].rename(columns={'Close': 'SP500'})
+    
+    # Merge
+    df.index = df.index.tz_localize(None)
+    sp500.index = sp500.index.tz_localize(None)
+    df = df.join(sp500, rsuffix='_SP')
+    df['SP500'] = df['SP500'].ffill()
+    df['SP500'] = df['SP500'].fillna(method='bfill')
+    
     df = add_indicators(df)
     
-    features = ['Close', 'Volume', 'RSI', 'MACD', 'Signal_Line', 'SMA_50', 'Upper_Band', 'Lower_Band', 'ATR']
+    features = ['Close', 'Volume', 'RSI', 'MACD', 'Signal_Line', 'SMA_50', 'Upper_Band', 'Lower_Band', 'ATR', 'SP500', 'SP500_RSI', 'OBV', 'VWAP']
     data = df[features].values
-    scaler = MinMaxScaler(feature_range=(0, 1))
-    scaled_data = scaler.fit_transform(data)
+    
+    # Use Pre-trained Scaler
+    try:
+        scaled_data = scaler.transform(data)
+    except:
+        scaled_data = scaler.fit_transform(data)
 
     # Last Sequence
     look_back = 30
@@ -183,6 +243,22 @@ def save_settings(settings: Settings):
         with open("bot_config.json", "w") as f:
             json.dump(current, f, indent=4)
         return {"status": "saved", "risk_tolerance": settings.risk_tolerance}
+    except Exception as e:
+        return {"error": str(e)}
+
+# --- NEWS SENTIMENT API ---
+from .sentiment_analyzer import NewsEyes
+news_brain = NewsEyes()
+
+@app.get("/api/sentiment")
+def get_sentiment():
+    try:
+        score, articles = news_brain.analyze_sentiment()
+        return {
+            "score": score,
+            "status": "Bullish" if score > 0.1 else ("Bearish" if score < -0.1 else "Neutral"),
+            "articles": articles[:5] # Top 5
+        }
     except Exception as e:
         return {"error": str(e)}
 
