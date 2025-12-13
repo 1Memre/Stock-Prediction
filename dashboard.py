@@ -10,7 +10,7 @@ import os
 
 app = FastAPI()
 
-# Enable CORS
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -19,7 +19,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Helper: Tech Indicators (Must match training exactly)
+
 def add_indicators(df):
     # RSI
     delta = df['Close'].diff()
@@ -34,13 +34,13 @@ def add_indicators(df):
     df['MACD'] = exp1 - exp2
     df['Signal_Line'] = df['MACD'].ewm(span=9, adjust=False).mean()
 
-    # Bollinger
+    
     df['SMA_20'] = df['Close'].rolling(window=20).mean()
     df['STD_20'] = df['Close'].rolling(window=20).std()
     df['Upper_Band'] = df['SMA_20'] + (df['STD_20'] * 2)
     df['Lower_Band'] = df['SMA_20'] - (df['STD_20'] * 2)
 
-    # ATR
+
     high_low = df['High'] - df['Low']
     high_close = np.abs(df['High'] - df['Close'].shift())
     low_close = np.abs(df['Low'] - df['Close'].shift())
@@ -48,7 +48,7 @@ def add_indicators(df):
     true_range = np.max(ranges, axis=1)
     df['ATR'] = true_range.rolling(14).mean()
     
-    # SMA 50
+   
     df['SMA_50'] = df['Close'].rolling(window=50).mean()
     
     return df.dropna()
@@ -60,7 +60,7 @@ def get_history():
     df = yf.Ticker(ticker).history(period='1y')
     df = add_indicators(df)
     
-    # Format for chart (Date, Open, High, Low, Close)
+   
     chart_data = []
     for date, row in df.iterrows():
         chart_data.append({
