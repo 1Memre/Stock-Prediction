@@ -200,22 +200,22 @@ plt.plot(valid['Predictions'], label='Predicted Price')
 plt.legend(loc='lower right')
 plt.grid(True, linestyle='--', alpha=0.5)
 
-# Save plot
+
 plot_filename = 'prediction_plot.png'
 plt.savefig(plot_filename)
 print(f"Plot saved to {plot_filename}")
 # plt.show()
 
-# 10. Numerical Output (Requested by User)
+
 print("\n------------------------------------------------")
 print("STEP 8: NUMERICAL OUTPUT")
 print("------------------------------------------------")
 
-# Configure pandas to show more rows/cols
+
 pd.set_option('display.max_rows', None)
 pd.set_option('display.float_format', '{:.2f}'.format)
 
-# Calculate difference and error %
+
 valid['Difference'] = valid['Predictions'] - valid['Close']
 valid['Error_%'] = (valid['Difference'].abs() / valid['Close']) * 100
 
@@ -226,7 +226,7 @@ print(f"MAPE: {mape:.2%}")
 print("\n--- Detailed Prediction Table (Last 30 Days) ---")
 print(valid[['Close', 'Predictions', 'Difference', 'Error_%']].tail(30))
 
-# Save to CSV
+
 csv_filename = f'{ticker}_predictions.csv'
 valid.to_csv(csv_filename)
 print(f"\n[INFO] Full results saved to: {csv_filename}")
